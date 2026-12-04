@@ -7,6 +7,7 @@ import com.example.btsallot.data.model.FirestoreDutyTemplate
 import com.example.btsallot.data.model.FirestoreUser
 import com.example.btsallot.data.room.application.DutyApplicationEntity
 import com.example.btsallot.data.room.duty.DutyEntity
+import com.example.btsallot.data.room.user.UserEntity
 import com.example.btsallot.domain.model.Duty
 import com.example.btsallot.domain.model.DutyApplication
 import com.example.btsallot.domain.model.DutyTemplate
@@ -102,6 +103,22 @@ fun DutyApplicationEntity.toDutyApplication() = DutyApplication(
 )
 
 fun FirestoreUser.toDomainUser() = User(
+    uid = uid,
+    name = name,
+    email = email,
+    role = role,
+    photoUrl = photoUrl
+)
+
+fun FirestoreUser.toEntity() = UserEntity(
+    uid = uid,
+    name = name,
+    email = email,
+    role = role,
+    photoUrl = photoUrl
+)
+
+fun UserEntity.toDomainUser()= User(
     uid = uid,
     name = name,
     email = email,

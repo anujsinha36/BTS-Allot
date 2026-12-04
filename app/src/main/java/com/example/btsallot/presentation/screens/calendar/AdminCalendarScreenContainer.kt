@@ -24,7 +24,7 @@ fun AdminCalendarScreenContainer(
 
 
     LaunchedEffect(Unit) {
-        dutyViewModel.startRealTimeSync()
+      //  dutyViewModel.startRealTimeSync()
     }
     when {
         //            uiState.isLoading && uiState.duties.isEmpty() ->{

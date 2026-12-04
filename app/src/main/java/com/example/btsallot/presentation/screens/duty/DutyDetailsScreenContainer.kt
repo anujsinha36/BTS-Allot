@@ -35,7 +35,7 @@ fun DutyDetailsScreenContainer(
         Log.d("APP_DEBUG", "Details opened dutyId='$dutyId'")
         viewModel.loadDuty(dutyId)
         if (isAdmin){
-            viewModel.realTimeApplicationSync()
+           // viewModel.realTimeApplicationSync()
         }
     }
     val duty = state.duty

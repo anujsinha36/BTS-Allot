@@ -2,12 +2,15 @@ package com.example.btsallot.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.btsallot.data.repository.AuthRepositoryImpl
 import com.example.btsallot.domain.repository.DutyRepository
 import com.example.btsallot.data.repository.DutyRepositoryImpl
 import com.example.btsallot.data.room.application.ApplicationDao
 import com.example.btsallot.data.room.duty.DutyDao
 import com.example.btsallot.data.room.duty.DutyDatabase
+import com.example.btsallot.data.room.user.UserDao
 import com.example.btsallot.domain.repository.AuthRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -35,12 +38,36 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun providesUserDao(database: DutyDatabase): UserDao{
+        return database.userDao()
+    }
+
+    @Provides
+    @Singleton
     fun providesAuthRepository(
         @ApplicationContext context: Context,
         auth: FirebaseAuth,
-        firestore: FirebaseFirestore
+        firestore: FirebaseFirestore,
+        userDao: UserDao
     ): AuthRepository{
-        return AuthRepositoryImpl(context, auth, firestore)
+        return AuthRepositoryImpl(context, auth, firestore, userDao = userDao)
+    }
+
+    private val MIGRATION_2_3 = object : Migration(2,3){
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS 'user_profile' (
+                'uid' TEXT NOT NULL,
+                'name' TEXT NOT NULL,
+                'email' TEXT NOT NULL,
+                'role' TEXT NOT NULL,
+                'photoUrl' TEXT,
+                PRIMARY KEY('uid')
+                )
+                """.trimIndent()
+            )
+        }
     }
 
     @Provides
@@ -50,7 +77,10 @@ object AppModule {
                 context = context,
                 klass = DutyDatabase::class.java,
                 name = "duties", // name of complete db in phone storage
-            ).fallbackToDestructiveMigration(true) //  to avoid crashes on schema changes
+            )
+          //  .fallbackToDestructiveMigration(true) //  to avoid crashes on schema changes only applicable in development
+            //for production
+            .addMigrations(MIGRATION_2_3)
             .build()
     }
 

@@ -81,8 +81,9 @@ class DutyRepositoryImpl @Inject constructor(
     }
 
     //listener for firestore duties - also updating room
-    override fun listenToDutyUpdates(startDate: String, endDate: String): Flow<List<Duty>> =
+    override fun listenToDutyUpdates(startDate: String, endDate: String): Flow<Unit> =
         callbackFlow {
+            Log.d("Firestore Sync", "Start duties listener for $startDate to $endDate")
             val dutyListenerRegistration = firestoreDB.collection("duties")
                 .whereGreaterThanOrEqualTo("date", startDate)
                 .whereLessThanOrEqualTo("date", endDate)
@@ -118,7 +119,9 @@ class DutyRepositoryImpl @Inject constructor(
                     }
                 }
             //Clean up listener when flow is canceled
-            awaitClose { dutyListenerRegistration.remove() }
+            awaitClose {
+                Log.d("Firestore Sync", "Stop duties listener")
+                dutyListenerRegistration.remove() }
         }
 
     override fun getAllDuties(): Flow<List<Duty>> {
@@ -170,6 +173,27 @@ class DutyRepositoryImpl @Inject constructor(
             throw e
         } catch (e: Exception) {
             Log.e("DutyRepo", "Failed to delete duty from Firestore", e)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun fetchDutiesForMonth(startDate: String, endDate: String): Result<Unit> {
+        return try {
+            val snapshot = firestoreDB.collection("duties")
+                .whereGreaterThanOrEqualTo("date", startDate)
+                .whereLessThanOrEqualTo("date", endDate)
+                .get().await()
+
+            val duties = snapshot.documents.mapNotNull { documentSnapshot ->
+                documentSnapshot.toObject(FirestoreDuty::class.java)?.toEntity()
+            }
+            dutyDao.cacheDuties(duties)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        }
+        catch (e: Exception) {
+            Log.e("RepoDubg", e.message.toString())
             Result.failure(e)
         }
     }
@@ -262,8 +286,9 @@ class DutyRepositoryImpl @Inject constructor(
     }
 
     //listener for firestore applications and updating room
-    override fun listenToUserApplications(userId: String): Flow<List<DutyApplication>> =
+    override fun listenToUserApplications(userId: String): Flow<Unit> =
         callbackFlow {
+            Log.d("Firestore Sync", "Start application listener for $userId")
             val applicationListenerRegistration = firestoreDB.collection("applications")
                 .whereEqualTo("userID", userId)
                 .addSnapshotListener { snapshots, exception ->
@@ -300,7 +325,9 @@ class DutyRepositoryImpl @Inject constructor(
                         }
                     }
                 }
-            awaitClose { applicationListenerRegistration.remove() }
+            awaitClose {
+                Log.d("Firestore Sync", "Stop user application listener")
+                applicationListenerRegistration.remove() }
         }
 
 
@@ -316,8 +343,9 @@ class DutyRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun listenToApplications(): Flow<List<DutyApplication>> =
+    override fun listenToApplications(): Flow<Unit> =
         callbackFlow {
+            Log.d("Firestore Sync", "Start all applications listener")
             val applicationListenerRegistration = firestoreDB.collection("applications")
                 .addSnapshotListener { snapshots, exception ->
                     if (exception != null) {
@@ -353,7 +381,9 @@ class DutyRepositoryImpl @Inject constructor(
                         }
                     }
                 }
-            awaitClose { applicationListenerRegistration.remove() }
+            awaitClose {
+                Log.d("Firestore Sync", "Stop all applications listener")
+                applicationListenerRegistration.remove() }
         }
 
     private suspend fun revertLocalApplication(

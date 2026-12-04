@@ -41,21 +41,21 @@ class DashboardViewModel @Inject constructor(
     private val _errorMessage = MutableStateFlow<String?>(null)
 
     init {
-        startRealTimeSync()
+       // startRealTimeSync()
     }
 
-    fun startRealTimeSync() {
-        val startMonth = YearMonth.now().minusMonths(6).atDay(1).toString()
-        val endMonth = YearMonth.now().plusMonths(6).atEndOfMonth().toString()
-
-        dutyRepository.listenToDutyUpdates(startMonth, endMonth)
-            .catch { e -> _errorMessage.value = e.message }
-            .launchIn(viewModelScope)
-
-        dutyRepository.listenToApplications()
-            .catch { e -> _errorMessage.value = e.message }
-            .launchIn(viewModelScope)
-    }
+//    fun startRealTimeSync() {
+//        val startMonth = YearMonth.now().minusMonths(6).atDay(1).toString()
+//        val endMonth = YearMonth.now().plusMonths(6).atEndOfMonth().toString()
+//
+//        dutyRepository.listenToDutyUpdates(startMonth, endMonth)
+//            .catch { e -> _errorMessage.value = e.message }
+//            .launchIn(viewModelScope)
+//
+//        dutyRepository.listenToApplications()
+//            .catch { e -> _errorMessage.value = e.message }
+//            .launchIn(viewModelScope)
+//    }
 
     private val duties = dutyRepository.getAllDuties()
         .catch { e -> _errorMessage.value = e.message ?: "Failed to load duties" }

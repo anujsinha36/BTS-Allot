@@ -80,8 +80,9 @@ fun BTSCalenderScreen(
     onDateClicked: (LocalDate) -> Unit = {},
     onDutyClicked: (String) -> Unit = {},
     appliedDutyId: Set<String>,
-    onDutyApplyClicked: (Duty) -> Unit ={},
-    onNavigation: ((BottomNavItem) -> Unit)?
+    onDutyApplyClicked: (Duty) -> Unit = {},
+    onNavigation: ((BottomNavItem) -> Unit)?,
+    onVisibleMonthChanged: (YearMonth) -> Unit = {}
 ){
     val currentMonth = remember { YearMonth.now() }
     val startMonth = remember { currentMonth.minusMonths(6) }
@@ -117,6 +118,7 @@ fun BTSCalenderScreen(
     //reacts only when month changes
     LaunchedEffect(visibleMonth.yearMonth) {
         selectedDate.value = null
+        onVisibleMonthChanged(visibleMonth.yearMonth)
     }
 
     AppScaffold(

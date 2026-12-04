@@ -19,13 +19,15 @@ import com.example.btsallot.presentation.viewmodels.AuthViewModel
 import com.example.btsallot.presentation.viewmodels.DutyViewModel
 import kotlinx.coroutines.delay
 import java.time.LocalDate
+import java.time.YearMonth
 
 @Composable
 fun BTSCalendarScreenContainer(
     onDateClicked: (LocalDate) -> Unit = {},
     authViewModel: AuthViewModel,
     onNavigation: (BottomNavItem) -> Unit = {},
-    onDutyClick: (String) -> Unit = {}
+    onDutyClick: (String) -> Unit = {},
+    onVisibleMonthChanged: (YearMonth) -> Unit = {}
 ){
     val dutyViewModel: DutyViewModel = hiltViewModel()
     val uiState by dutyViewModel.uiState.collectAsStateWithLifecycle()
@@ -40,7 +42,7 @@ fun BTSCalendarScreenContainer(
     }
 
     LaunchedEffect(Unit) {
-        dutyViewModel.startRealTimeSync()
+       // dutyViewModel.startRealTimeSync()
     }
 
     (authState as? AuthState.Success)?.let { it->
@@ -72,7 +74,8 @@ fun BTSCalendarScreenContainer(
 
                     }, appliedDutyId = uiState.appliedDutyIds,
                     onNavigation = onNavigation,
-                    onDutyClicked = onDutyClick
+                    onDutyClicked = onDutyClick,
+                    onVisibleMonthChanged = onVisibleMonthChanged
                 )
             }
             }

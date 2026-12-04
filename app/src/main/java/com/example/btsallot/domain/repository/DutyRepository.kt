@@ -14,13 +14,20 @@ interface DutyRepository {
    suspend fun createTemplate(template: DutyTemplate): Result<Unit>
 
    // Syncs Firestore data into Room
-   fun listenToDutyUpdates(startDate: String, endDate: String): Flow<List<Duty>>
+   fun listenToDutyUpdates(startDate: String, endDate: String): Flow<Unit>
 
    // Single Source of Truth for UI
    fun getAllDuties(): Flow<List<Duty>>
    fun observeDutiesByDate(start: String, end: String): Flow<List<Duty>>
 
    fun observeDutyById(dutyId: String): Flow<Duty?>
+
+   //to fetch duty from a particular month, used in Syncviewmodel
+   suspend fun fetchDutiesForMonth(startDate: String, endDate: String): Result<Unit>
+
+
+
+   // Applications:
 
    suspend fun createDutyApplication(application: DutyApplication): Result<Unit>
 
@@ -29,9 +36,9 @@ interface DutyRepository {
    suspend fun getDutyById(dutyId: String): Result<Duty?>
    fun getAppliedDutyIds(userId: String): Flow<Set<String>>
 
-   fun listenToUserApplications(userId: String): Flow<List<DutyApplication>>
+   fun listenToUserApplications(userId: String): Flow<Unit>
 
-   fun listenToApplications(): Flow<List<DutyApplication>>
+   fun listenToApplications(): Flow<Unit>
 
    fun observeApplicationsForDuty(dutyId: String): Flow<List<DutyApplication>>
 

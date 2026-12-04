@@ -10,5 +10,6 @@ interface AuthRepository {
     suspend fun signInWithFirebase(idToken: String): Result<User>
     suspend fun getCurrentUserDetails(): Result<User>
     fun getUsers(): Flow<List<User>>
+    fun listenToUsers(): Flow<Unit>
     fun signOut()
 }

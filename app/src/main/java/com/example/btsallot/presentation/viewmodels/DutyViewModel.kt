@@ -50,7 +50,7 @@ class DutyViewModel @Inject constructor(
     private var appliedDutyListenerUserId: String? = null
 
     private var appliedDutyIdsJob: Job? = null
-    private var userApplicationsListenerJob: Job? = null
+  //  private var userApplicationsListenerJob: Job? = null
     private var dutyUpdatesListenerJob: Job? = null
 
     private val _myDutiesUserId = MutableStateFlow<String?>(null)
@@ -198,16 +198,16 @@ class DutyViewModel @Inject constructor(
         }
     }
 
-    fun startRealTimeSync(){
-        if(dutyUpdatesListenerJob?.isActive == true) return
-
-        dutyUpdatesListenerJob = repository.listenToDutyUpdates(startDate = startMonth, endDate = endMonth)
-            .catch { e->
-                _errorMessage.value = e.message ?: "Unable to listen for duty updates"
-            }
-            .launchIn(viewModelScope)
-        // listenToDutyUpdates already writes into Room, so collect is not required. stateIn works
-    }
+//    fun startRealTimeSync(){
+//        if(dutyUpdatesListenerJob?.isActive == true) return
+//
+//        dutyUpdatesListenerJob = repository.listenToDutyUpdates(startDate = startMonth, endDate = endMonth)
+//            .catch { e->
+//                _errorMessage.value = e.message ?: "Unable to listen for duty updates"
+//            }
+//            .launchIn(viewModelScope)
+//        // listenToDutyUpdates already writes into Room, so collect is not required. stateIn works
+//    }
 
     fun createApplication(application: DutyApplication){
         viewModelScope.launch {
@@ -242,13 +242,13 @@ class DutyViewModel @Inject constructor(
     fun getAppliedDutyId(userID: String){
         if (
             appliedDutyListenerUserId == userID &&
-            appliedDutyIdsJob?.isActive == true &&
-            userApplicationsListenerJob?.isActive == true
+            appliedDutyIdsJob?.isActive == true
+           // userApplicationsListenerJob?.isActive == true
         ) {
             return
         }
         appliedDutyIdsJob?.cancel()
-        userApplicationsListenerJob?.cancel()
+      //  userApplicationsListenerJob?.cancel()
 
         appliedDutyListenerUserId = userID
 
@@ -262,11 +262,11 @@ class DutyViewModel @Inject constructor(
             .launchIn(viewModelScope)
 
 
-        userApplicationsListenerJob = repository.listenToUserApplications(userID)
-            .catch { e ->
-                _errorMessage.value = e.message ?: "Unable to listen for applications"
-            }
-            .launchIn(viewModelScope)
+//        userApplicationsListenerJob = repository.listenToUserApplications(userID)
+//            .catch { e ->
+//                _errorMessage.value = e.message ?: "Unable to listen for applications"
+//            }
+//            .launchIn(viewModelScope)
     }
 
     fun observeMyDuties(userId: String) {
@@ -276,7 +276,7 @@ class DutyViewModel @Inject constructor(
 
     fun retry() {
         _errorMessage.value = null
-        startRealTimeSync()
+       // startRealTimeSync()
     }
     fun clearError() {
         _errorMessage.value = null

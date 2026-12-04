@@ -23,7 +23,9 @@ fun DashboardScreenContainer(
         uiState.errorMessage != null && uiState.upcomingDuties.isEmpty() -> {
             ErrorState(
                 message = uiState.errorMessage ?: "An error occurred",
-                onRetry = { viewModel.startRealTimeSync() }
+                onRetry = {
+                  //  viewModel.startRealTimeSync()
+                }
             )
         }
         else -> {

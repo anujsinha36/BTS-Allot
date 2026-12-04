@@ -12,12 +12,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.example.btsallot.navigation.NavGraph
 import com.example.btsallot.presentation.theme.BTSAllotTheme
+import com.example.btsallot.presentation.viewmodels.SessionSyncViewModel
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -25,6 +27,7 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private var destinationState by mutableStateOf<String?>(null)
+    private val sessionSyncViewModel: SessionSyncViewModel by viewModels()
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ){
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
         }
         else Log.d("MainActivityDebug", "Notification permission denied")
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BTSAllotTheme {
 //                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                NavGraph(destination = destinationState)
+                NavGraph(destination = destinationState, sessionSyncViewModel = sessionSyncViewModel)
 
 //                }
             }

@@ -35,7 +35,7 @@ class DutyDetailsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<DutyDetailsUiState>(DutyDetailsUiState())
     val uiState : StateFlow<DutyDetailsUiState> = _uiState.asStateFlow()
 
-    private var applicationListenerJob: Job? = null
+   // private var applicationListenerJob: Job? = null
 
     //get duty details for a dutyId
     fun loadDuty(id: String){
@@ -89,18 +89,18 @@ class DutyDetailsViewModel @Inject constructor(
         }
     }
 
-    fun realTimeApplicationSync() {
-        if (applicationListenerJob?.isActive == true) {
-            Log.d("APP_DEBUG", "Applications listener already active")
-            return
-        }
-
-        Log.d("APP_DEBUG", "Starting applications listener")
-        applicationListenerJob = repository.listenToApplications()
-            .catch { e ->
-                _uiState.value = _uiState.value.copy(errorMessage = e.message)
-            }
-            .launchIn(viewModelScope)
-    }
+//    fun realTimeApplicationSync() {
+//        if (applicationListenerJob?.isActive == true) {
+//            Log.d("APP_DEBUG", "Applications listener already active")
+//            return
+//        }
+//
+//        Log.d("APP_DEBUG", "Starting applications listener")
+//        applicationListenerJob = repository.listenToApplications()
+//            .catch { e ->
+//                _uiState.value = _uiState.value.copy(errorMessage = e.message)
+//            }
+//            .launchIn(viewModelScope)
+//    }
 
 }

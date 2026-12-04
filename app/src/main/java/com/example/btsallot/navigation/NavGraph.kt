@@ -2,7 +2,9 @@ package com.example.btsallot.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -20,15 +22,21 @@ import com.example.btsallot.presentation.screens.duty.CreateDutyScreenContainer
 import com.example.btsallot.presentation.screens.duty.DutyDetailsScreenContainer
 import com.example.btsallot.presentation.screens.duty.MyDutiesContainer
 import com.example.btsallot.presentation.screens.profile.ProfileScreenContainer
+import com.example.btsallot.presentation.viewmodels.AuthState
 import com.example.btsallot.presentation.viewmodels.AuthViewModel
+import com.example.btsallot.presentation.viewmodels.SessionSyncViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 
 
 @Composable
-fun NavGraph(destination : String? = null){
+fun NavGraph(
+    destination : String? = null,
+    sessionSyncViewModel: SessionSyncViewModel
+){
     val navController = rememberNavController()
     val authCurrentUser = Firebase.auth.currentUser
+
     val authViewModel: AuthViewModel = hiltViewModel()
     val onNavigate: (BottomNavItem) -> Unit = {item->
         val route = when(item){
@@ -45,6 +53,17 @@ fun NavGraph(destination : String? = null){
             restoreState = true
         }
 
+    }
+
+    val authState by authViewModel.authState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(authState) {
+        val user = (authState as? AuthState.Success)?.user
+
+        if(user != null){
+            sessionSyncViewModel.startListener(user)
+        }
+        else sessionSyncViewModel.stop()
     }
 
     val firstScreen = if (authCurrentUser != null){
@@ -92,7 +111,8 @@ fun NavGraph(destination : String? = null){
             BTSCalendarScreenContainer(
                 authViewModel = authViewModel,
                 onNavigation = onNavigate,
-                onDutyClick = {navController.navigate(Screens.BTSDetailsScreen(it))}
+                onDutyClick = {navController.navigate(Screens.BTSDetailsScreen(it))},
+                onVisibleMonthChanged = sessionSyncViewModel::loadPastMonth
             )
         }
 

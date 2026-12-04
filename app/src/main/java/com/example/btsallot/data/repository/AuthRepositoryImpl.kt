@@ -2,13 +2,16 @@ package com.example.btsallot.data.repository
 
 
 import android.content.Context
+import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
 import com.example.btsallot.R
 import com.example.btsallot.data.mappers.toDomainUser
+import com.example.btsallot.data.mappers.toEntity
 import com.example.btsallot.data.model.FirestoreUser
+import com.example.btsallot.data.room.user.UserDao
 import com.example.btsallot.domain.model.User
 import com.example.btsallot.domain.repository.AuthRepository
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -19,12 +22,17 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
+import com.google.firebase.firestore.toObject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import kotlin.collections.hashMapOf
@@ -32,7 +40,8 @@ import kotlin.collections.hashMapOf
 class AuthRepositoryImpl(
     private val context: Context,
     private val auth: FirebaseAuth,
-    private val firestoreDB : FirebaseFirestore
+    private val firestoreDB : FirebaseFirestore,
+    private val userDao: UserDao
 ): AuthRepository {
     //private val appContext = context.applicationContext
     private val credentialManager = CredentialManager.create(context)
@@ -109,22 +118,39 @@ class AuthRepositoryImpl(
         }
     }
 
-    override fun getUsers(): Flow<List<User>> = callbackFlow {
+    override fun getUsers(): Flow<List<User>>  {
+        return userDao.observeUsers().map { entities ->
+            entities.map { it.toDomainUser() }
+        }
+    }
+
+    override fun listenToUsers(): Flow<Unit> = callbackFlow {
+        Log.d("Firestore Sync", "Start users listeners")
         val listener = firestoreDB.collection("users")
             .addSnapshotListener { snapshot, exception ->
                 if (exception != null) {
                     close(exception)
                     return@addSnapshotListener
                 }
-                if (snapshot != null) {
-                    val users = snapshot.documents.mapNotNull { doc ->
-                        doc.toObject(FirestoreUser::class.java)?.toDomainUser()
+                snapshot?.let {
+                    launch(Dispatchers.IO){
+                        snapshot.documentChanges.forEach { change ->
+                            when(change.type){
+                                DocumentChange.Type.REMOVED ->{
+                                    userDao.deleteUser(change.document.id) }
+                                DocumentChange.Type.ADDED,
+                                DocumentChange.Type.MODIFIED -> {
+                                    val user = change.document
+                                        .toObject(FirestoreUser::class.java).toEntity()
+                                    userDao.cacheUsers(listOf(user)) }
+                            }
+                        }
                     }
-                    //what is this trySend?
-                    trySend(users)
                 }
             }
-        awaitClose { listener.remove() }
+        awaitClose {
+            Log.d("Firestore Sync", "Stop users listeners")
+            listener.remove() }
     }
 
     //see if we can create a User data class as well

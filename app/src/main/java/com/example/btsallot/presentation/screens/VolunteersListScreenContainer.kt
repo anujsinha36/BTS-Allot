@@ -22,7 +22,9 @@ fun VolunteersListScreenContainer(
         uiState.errorMessage != null && uiState.volunteers.isEmpty() -> {
             ErrorState(
                 message = uiState.errorMessage ?: "An error occurred",
-                onRetry = { viewModel.startRealTimeSync() }
+                onRetry = {
+                  //  viewModel.startRealTimeSync()
+                }
             )
         }
         else -> {
