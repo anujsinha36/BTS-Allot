@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.btsallot.domain.model.User
+import com.example.btsallot.domain.model.UserRoles
 import com.example.btsallot.domain.repository.AuthRepository
 import com.example.btsallot.domain.repository.DutyRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,11 +23,11 @@ class SessionSyncViewModel @Inject constructor(
     private var dutiesJob: Job? = null
     private var applicationsJob: Job? = null
     private var usersJob: Job? = null
-
     private var activeUserId: String? = null
 
     fun startListener(user: User){
-        val isAdmin = user.role.equals("ADMIN", ignoreCase = true)
+        val isAdmin = user.role == UserRoles.ADMIN
+
         if (activeUserId == user.uid &&
             dutiesJob?.isActive == true &&
             applicationsJob?.isActive == true &&
@@ -43,11 +44,11 @@ class SessionSyncViewModel @Inject constructor(
             .toString()
 
         dutiesJob = dutyRepository.listenToDutyUpdates(startDate = startDate, endDate = endDate)
-            .catch {
-
+            .catch {error ->
+                Log.e("Firestore Sync", "Duty listener failed", error)
             }.launchIn(viewModelScope)
-        if (user.role.equals("ADMIN", ignoreCase = true)){
-            startAdminSync()
+        if (isAdmin){
+            startAdminSync(historyBefore = startDate)
         }
         else{
             startVolunteerSync(user.uid)
@@ -55,18 +56,26 @@ class SessionSyncViewModel @Inject constructor(
     }
 
     private fun startVolunteerSync(userId: String){
-        val userApplications = dutyRepository.listenToUserApplications(userId)
-            .catch {
-
+        applicationsJob = dutyRepository.listenToUserApplications(userId)
+            .catch { error->
+                Log.e("Firestore Sync", "User application listener failed", error)
             }.launchIn(viewModelScope)
     }
 
-    private fun startAdminSync(){
-        val applications = dutyRepository.listenToApplications().catch {  }
+    private fun startAdminSync(historyBefore: String){
+         applicationsJob = dutyRepository.listenToApplications().catch { error->
+             Log.e("Firestore Sync", "User application listener failed", error)
+         }
             .launchIn(viewModelScope)
 
         usersJob = authRepository.listenToUsers()
-            .catch{}.launchIn(viewModelScope)
+            .catch{ error->
+                Log.e("Firestore Sync", "User listener failed", error)
+            }.launchIn(viewModelScope)
+
+        viewModelScope.launch {
+            dutyRepository.syncDutyHistoryOnce(historyBefore)
+        }
     }
 
     //Called only when user opens previous month calendar
@@ -82,6 +91,7 @@ class SessionSyncViewModel @Inject constructor(
     }
 
      fun stop() {
+         Log.e("Firestore Sync", "Session sync stop called")
         dutiesJob?.cancel()
         applicationsJob?.cancel()
         usersJob?.cancel()
@@ -95,7 +105,14 @@ class SessionSyncViewModel @Inject constructor(
     override fun onCleared() {
         stop()
     }
+
+    fun clearSession() {
+        stop()
+        viewModelScope.launch {
+            dutyRepository.clearLocalSyncData() }
+    }
 }
 
 // we still have observeDuties function in DutyViewModel which used past 6 months data from Room? We need to change that as well?
 //loadPastMonths function can be in a different viewmodel?
+//applications getting deleted even when offline

@@ -10,6 +10,7 @@ import com.example.btsallot.data.repository.DutyRepositoryImpl
 import com.example.btsallot.data.room.application.ApplicationDao
 import com.example.btsallot.data.room.duty.DutyDao
 import com.example.btsallot.data.room.duty.DutyDatabase
+import com.example.btsallot.data.room.sync.SyncStateDao
 import com.example.btsallot.data.room.user.UserDao
 import com.example.btsallot.domain.repository.AuthRepository
 import com.google.firebase.Firebase
@@ -78,7 +79,7 @@ object AppModule {
                 klass = DutyDatabase::class.java,
                 name = "duties", // name of complete db in phone storage
             )
-          //  .fallbackToDestructiveMigration(true) //  to avoid crashes on schema changes only applicable in development
+           .fallbackToDestructiveMigration(true) //  to avoid crashes on schema changes only applicable in development
             //for production
             .addMigrations(MIGRATION_2_3)
             .build()
@@ -98,8 +99,18 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideDutyRepository(dutyDao: DutyDao, firebaseDB: FirebaseFirestore, applicationDao: ApplicationDao): DutyRepository{
-        return DutyRepositoryImpl(dutyDao = dutyDao, firestoreDB = firebaseDB, applicationDao = applicationDao)
+    fun providesSyncStateDao(database: DutyDatabase): SyncStateDao{
+        return database.syncStateDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideDutyRepository(dutyDao: DutyDao, firebaseDB: FirebaseFirestore,
+                              applicationDao: ApplicationDao, syncStateDao: SyncStateDao): DutyRepository{
+        return DutyRepositoryImpl(dutyDao = dutyDao,
+            firestoreDB = firebaseDB, applicationDao = applicationDao,
+            syncStateDao = syncStateDao
+            )
     }
 
 }

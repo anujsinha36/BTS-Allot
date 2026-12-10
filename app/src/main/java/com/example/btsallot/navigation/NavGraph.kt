@@ -188,6 +188,7 @@ fun NavGraph(
                 authViewModel = authViewModel,
                 onNavigation = onNavigate,
                 onLogout = {
+                    sessionSyncViewModel.clearSession()
                     authViewModel.signOutWithGoogle()
                     navController.navigate(Screens.AuthScreen) {
                         //check this again for pop logic

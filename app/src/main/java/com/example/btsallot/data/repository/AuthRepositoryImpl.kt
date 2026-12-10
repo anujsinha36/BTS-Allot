@@ -13,6 +13,7 @@ import com.example.btsallot.data.mappers.toEntity
 import com.example.btsallot.data.model.FirestoreUser
 import com.example.btsallot.data.room.user.UserDao
 import com.example.btsallot.domain.model.User
+import com.example.btsallot.domain.model.UserRoles
 import com.example.btsallot.domain.repository.AuthRepository
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -172,7 +173,7 @@ class AuthRepositoryImpl(
                     uid = user.uid,
                     name = user.displayName ?: user.email?.substringBefore("@") ?: "User",
                     email = user.email ?: "",
-                    role = "VOLUNTEER",
+                    role = UserRoles.BTS,
                     photoUrl = user.photoUrl?.toString()
                 )
                 userDoc.set(firestoreUser).await()

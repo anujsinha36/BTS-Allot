@@ -25,6 +25,11 @@ interface DutyRepository {
    //to fetch duty from a particular month, used in Syncviewmodel
    suspend fun fetchDutiesForMonth(startDate: String, endDate: String): Result<Unit>
 
+  //admin only, fetches all past duties once in the app's lifetime (until logout)
+   suspend fun syncDutyHistoryOnce(beforeDate: String): Result<Unit>
+
+   // called on logout
+   suspend fun clearLocalSyncData()
 
 
    // Applications:

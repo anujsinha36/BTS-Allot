@@ -6,10 +6,12 @@ import com.example.btsallot.domain.repository.DutyRepository
 import com.example.btsallot.domain.model.Duty
 import com.example.btsallot.domain.model.DutyApplication
 import com.example.btsallot.domain.model.DutyTemplate
+import com.example.btsallot.domain.utils.OfflineException
 import com.example.btsallot.domain.utils.isUpcomingOrOngoing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,10 +22,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 data class DutyUiState(
     val isLoading: Boolean = false,
@@ -43,6 +47,10 @@ class DutyViewModel @Inject constructor(
     private val startMonth = YearMonth.now().minusMonths(6).atDay(1).toString() // e.g. "2024-09-01"
     private val endMonth = YearMonth.now().plusMonths(2).atEndOfMonth().toString() // e.g. "2025-05-31"
 
+    // A SharedFlow drops events when nothing is collecting, for eg. during screen rotation or while the screen is in background.
+    // A Channel holds the event until the UI collects it.
+    private val _snackBarEvents= Channel<String>(Channel.BUFFERED)
+    val snackBarEvents = _snackBarEvents.receiveAsFlow()
     private val _isLoading = MutableStateFlow(false)
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _appliedDutyIds = MutableStateFlow<Set<String>>(emptySet())
@@ -222,19 +230,21 @@ class DutyViewModel @Inject constructor(
         viewModelScope.launch {
             // 1. Show loader for this specific duty card
             _deletingDutyIds.value += dutyId
-            try {
-                repository.deleteApplication(dutyId, userID)
-                    .onFailure {  e ->
-                        val userFriendlyMessage = when (e) {
-                            is TimeoutCancellationException -> "Connection timed out. Please check your internet."
-                            else -> "Unable to remove application. Please try again."
-                        }
-                        _errorMessage.value = userFriendlyMessage
-                    }
+            val startedAt = System.currentTimeMillis()
+            val result = repository.deleteApplication(dutyId, userID)
+
+            if (result.isFailure){
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < 600) delay((600 - elapsed).milliseconds)
             }
-            finally {
-                // 2. Hide loader when done (success or failure)
-                _deletingDutyIds.value -= dutyId
+            _deletingDutyIds.value -= dutyId
+
+            result.onFailure { e->
+                val message = when (e){
+                    is OfflineException ->  "You're offline. Connect to the internet to cancel this application."
+                        else ->  "Unable to remove application. Please try again."
+                }
+                _snackBarEvents.send(message)
             }
         }
     }

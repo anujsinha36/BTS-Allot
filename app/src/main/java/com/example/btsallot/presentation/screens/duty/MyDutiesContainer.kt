@@ -1,8 +1,10 @@
 package com.example.btsallot.presentation.screens.duty
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
@@ -20,6 +22,13 @@ fun MyDutiesContainer(
     val uiState by dutyViewModel.uiState.collectAsStateWithLifecycle()
 
     val authState by authViewModel.authState.collectAsStateWithLifecycle()
+    val snackBarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        dutyViewModel.snackBarEvents.collect { message->
+            snackBarHostState.showSnackbar(message = message)
+        }
+    }
 
     LaunchedEffect(authState) {
         (authState as? AuthState.Success)?.let {
@@ -49,7 +58,8 @@ fun MyDutiesContainer(
                             )
                         }
                     },
-                    deletingDutyIds = uiState.deletingDutyIds
+                    deletingDutyIds = uiState.deletingDutyIds,
+                    snackbarHostState = snackBarHostState
                 )
             }
     }

@@ -41,7 +41,8 @@ fun MyDutiesScreen(
     pastDuties: List<Duty> = emptyList(),
     deletingDutyIds: Set<String> = emptySet(),
     onNavigation: (BottomNavItem) -> Unit = {},
-    onDeleteApplication: (Duty) -> Unit = {}
+    onDeleteApplication: (Duty) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     // Holds the duty awaiting delete confirmation; null means no dialog is open.
@@ -50,7 +51,8 @@ fun MyDutiesScreen(
     AppScaffold(
         title = "My Duties",
         currentScreen = BottomNavItem.Duties,
-        onNavigate = onNavigation
+        onNavigate = onNavigation,
+        snackBarHostState = snackbarHostState
     ) { padding ->
         Column(
             modifier = Modifier

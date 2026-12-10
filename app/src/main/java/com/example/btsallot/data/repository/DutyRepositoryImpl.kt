@@ -13,20 +13,32 @@ import com.example.btsallot.data.model.FirestoreDuty
 import com.example.btsallot.data.model.FirestoreDutyApplication
 import com.example.btsallot.data.room.application.ApplicationDao
 import com.example.btsallot.data.room.duty.DutyDao
+import com.example.btsallot.data.room.sync.SyncStateDao
+import com.example.btsallot.data.room.sync.SyncStateEntity
 import com.example.btsallot.domain.model.Duty
 import com.example.btsallot.domain.model.DutyApplication
 import com.example.btsallot.domain.model.DutyTemplate
+import com.example.btsallot.domain.utils.OfflineException
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentChange
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import java.util.Date
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
@@ -35,7 +47,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class DutyRepositoryImpl @Inject constructor(
     private val dutyDao: DutyDao,
     private val applicationDao: ApplicationDao,
-    private val firestoreDB: FirebaseFirestore
+    private val firestoreDB: FirebaseFirestore,
+    private val syncStateDao: SyncStateDao
 ) : DutyRepository {
 
     //Duties
@@ -81,47 +94,25 @@ class DutyRepositoryImpl @Inject constructor(
     }
 
     //listener for firestore duties - also updating room
-    override fun listenToDutyUpdates(startDate: String, endDate: String): Flow<Unit> =
-        callbackFlow {
-            Log.d("Firestore Sync", "Start duties listener for $startDate to $endDate")
-            val dutyListenerRegistration = firestoreDB.collection("duties")
-                .whereGreaterThanOrEqualTo("date", startDate)
-                .whereLessThanOrEqualTo("date", endDate)
-                .addSnapshotListener { snapshots, exception ->
-                    if (exception != null) {
-                        //shuts down flow stream, tells downstream flow collectors (like your ViewModel or UI)
-                        // that the stream closed because of an error, allowing .catch { ... } or try-catch in the ViewModel to handle the error
-                        close(exception)
-                        //exits callback function so code below is not executed in case of error
-                        return@addSnapshotListener
-                    }
-                    snapshots?.let { snapshot ->
-                        launch(Dispatchers.IO) {
-                            try {
-                                snapshot.documentChanges.forEach { change ->
-                                    when(change.type){
-                                        DocumentChange.Type.REMOVED -> {
-                                            dutyDao.deleteDutyById(change.document.id)
-                                        }
+    override fun listenToDutyUpdates(startDate: String, endDate: String): Flow<Unit>
+         {
+            val windowKey = "duties_window_$startDate"
+             val windowQuery = firestoreDB.collection("duties")
+                 .whereGreaterThanOrEqualTo("date", startDate)
+                 .whereLessThanOrEqualTo("date", endDate)
 
-                                        DocumentChange.Type.ADDED,
-                                        DocumentChange.Type.MODIFIED -> {
-                                            val duty = change.document.toObject(FirestoreDuty::class.java)
-                                                .toEntity()
-                                            dutyDao.cacheDuties(listOf(duty))
-                                        }
-                                    }
-                                }
-                            }catch (e: Exception){
-                                Log.e("DutyRepo", "Failed to sync duty changes", e)
-                            }
-                        }
-                    }
-                }
-            //Clean up listener when flow is canceled
-            awaitClose {
-                Log.d("Firestore Sync", "Stop duties listener")
-                dutyListenerRegistration.remove() }
+             return syncedListener(
+                 syncKey = windowKey,
+                 baseQuery = windowQuery,
+                 onUpsert = { doc->
+                     doc.toObject(FirestoreDuty::class.java)?.let {
+                         dutyDao.cacheDuties(listOf(it.toEntity()))
+                     }
+                 },
+                 onDelete = { id->
+                     dutyDao.deleteDutyById(id)
+                 }
+             ).onStart { syncStateDao.deleteOldDutyWindows(windowKey) }
         }
 
     override fun getAllDuties(): Flow<List<Duty>> {
@@ -166,7 +157,12 @@ class DutyRepositoryImpl @Inject constructor(
         return try {
             // Delete remotely first, so a failed Firestore request does not remove
             // the only cached copy of the duty.
-            firestoreDB.collection("duties").document(dutyId).delete().await()
+            firestoreDB.collection("duties").document(dutyId).update(
+                mapOf(
+                    "deleted" to true,
+                    "lastUpdated" to FieldValue.serverTimestamp()
+                )
+            ).await()
             dutyDao.deleteDutyById(dutyId)
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -183,11 +179,16 @@ class DutyRepositoryImpl @Inject constructor(
                 .whereGreaterThanOrEqualTo("date", startDate)
                 .whereLessThanOrEqualTo("date", endDate)
                 .get().await()
-
-            val duties = snapshot.documents.mapNotNull { documentSnapshot ->
-                documentSnapshot.toObject(FirestoreDuty::class.java)?.toEntity()
+            snapshot.documents.forEach {document->
+               if (document.getBoolean("deleted") == true){
+                   dutyDao.deleteDutyById(document.id)
+               }
+                else{
+                   document.toObject(FirestoreDuty::class.java)?.let {
+                     dutyDao.cacheDuties(listOf(it.toEntity()))
+                    }
+               }
             }
-            dutyDao.cacheDuties(duties)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -196,6 +197,48 @@ class DutyRepositoryImpl @Inject constructor(
             Log.e("RepoDubg", e.message.toString())
             Result.failure(e)
         }
+    }
+
+    override suspend fun syncDutyHistoryOnce(beforeDate: String): Result<Unit> {
+        return try {
+            if (syncStateDao.getLastSync(KEY_DUTY_HISTORY) != null){
+                Log.d("Firestore Sync", "History already loaded, skipping")
+                return Result.success(Unit)
+            }
+            // Source.SERVER: if offline this FAILS instead of returning an empty cache,
+            // so we don't wrongly mark history as loaded.
+            val snapshot = firestoreDB.collection("duties")
+                .whereLessThan("date", beforeDate)
+                .get(Source.SERVER).await()
+            var documentCount = 0
+
+            snapshot.documents.forEach { document ->
+                if (document.getBoolean("deleted") == true){
+                    dutyDao.deleteDutyById(document.id)
+                }
+                else{
+                    document.toObject(FirestoreDuty::class.java)?.let {
+                        dutyDao.cacheDuties(listOf(it.toEntity()))
+                        documentCount++
+                    }
+                }
+            }
+            syncStateDao.save(SyncStateEntity(KEY_DUTY_HISTORY,
+                System.currentTimeMillis())) // value is just a "done" marker
+            Log.d("Firestore Sync", "History loaded: $documentCount duties")
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception){
+            Log.e("DutyRepo", "Failed to load duty history", e)
+            Result.failure(exception = e)
+        }
+    }
+
+    override suspend fun clearLocalSyncData() {
+        syncStateDao.clearAll()
+        applicationDao.clearApplications()
     }
 
 
@@ -230,9 +273,10 @@ class DutyRepositoryImpl @Inject constructor(
             //create batch to ensure both firebase operations happen together
             val batch = firestoreDB.batch()
             batch.set(applicationDoc, applicationToFirestore)
-            batch.update(dutyDoc, "btsReservedCount",
-                FieldValue.increment(1))
-
+            batch.update(dutyDoc, mapOf(
+                "btsReservedCount" to FieldValue.increment(1),
+                "lastUpdated" to FieldValue.serverTimestamp()
+            ) )
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -252,6 +296,20 @@ class DutyRepositoryImpl @Inject constructor(
         val applicationID =  "${dutyId}_${userId.replace(" ", "_")}"
 
         return try {
+            // STEP 0 - Make sure the server is reachable BEFORE writing anything.
+            // Source.SERVER skips Firestore's local cache, so it fails quickly when offline.
+            // Because we never call commit() while offline, nothing gets queued and
+            // Firestore's cache, the listener and Room all stay unchanged (the card stays visible).
+            val serverSnapshot = withTimeout(5000L.milliseconds){
+                firestoreDB.collection("applications")
+                    .document(applicationID)
+                    .get(Source.SERVER).await()
+            }
+            if(!serverSnapshot.exists() ||
+                serverSnapshot.getBoolean("deleted") == true){
+                applicationDao.deleteApplicationById(applicationID)
+                return Result.success(Unit)
+            }
 
             // 1. STEP 1: Sync to Firestore FIRST with a 5-second timeout
             withTimeout(5000L.milliseconds){
@@ -261,8 +319,14 @@ class DutyRepositoryImpl @Inject constructor(
                 val dutyDoc =  firestoreDB.collection("duties").document(dutyId)
 
                 val batch = firestoreDB.batch()
-                batch.delete(applicationDoc)
-                batch.update(dutyDoc, "btsReservedCount", FieldValue.increment(-1))
+                batch.update(applicationDoc, mapOf(
+                    "deleted" to true,
+                    "lastUpdated" to FieldValue.serverTimestamp()
+                ))
+                batch.update(dutyDoc, mapOf(
+                    "btsReservedCount" to FieldValue.increment(-1),
+                    "lastUpdated" to FieldValue.serverTimestamp()
+                ))
                 batch.commit().await()
             }
 
@@ -277,7 +341,20 @@ class DutyRepositoryImpl @Inject constructor(
             Result.success(Unit)
         }
         catch (e: CancellationException){
-            throw e
+            if (e is TimeoutCancellationException) {
+                Log.e("DutyRepo", "Delete application timed out", e)
+                Result.failure(OfflineException(e))
+            } else {
+                throw e
+            }
+        }
+        catch (e: FirebaseFirestoreException){
+            Log.e("DutyRepo", "Firestore error while deleting application", e)
+            if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                Result.failure(OfflineException(e))
+            } else {
+                Result.failure(e)
+            }
         }
         catch (e: Exception){
             Log.e("DutyRepo", "Failed to delete application from Firestore", e)
@@ -287,48 +364,15 @@ class DutyRepositoryImpl @Inject constructor(
 
     //listener for firestore applications and updating room
     override fun listenToUserApplications(userId: String): Flow<Unit> =
-        callbackFlow {
-            Log.d("Firestore Sync", "Start application listener for $userId")
-            val applicationListenerRegistration = firestoreDB.collection("applications")
-                .whereEqualTo("userID", userId)
-                .addSnapshotListener { snapshots, exception ->
-                    if (exception != null) {
-                        close(exception)
-                        return@addSnapshotListener
-                    }
-                    snapshots?.let { snapshot ->
-                        launch(Dispatchers.IO) {
-                            try {
-                                snapshot.documentChanges.forEach { change ->
-                                    val firestoreApplication = change.document
-                                        .toObject(FirestoreDutyApplication::class.java)
-
-                                    //val applicationId = "${firestoreApplication.dutyId}_${firestoreApplication.userID.replace(" ", "_")}"
-                                    val applicationId = change.document.id
-
-                                    when (change.type) {
-                                        DocumentChange.Type.REMOVED -> {
-                                            applicationDao.deleteApplicationById(applicationId)
-                                        }
-
-                                        DocumentChange.Type.ADDED,
-                                        DocumentChange.Type.MODIFIED -> {
-                                            applicationDao.cacheApplications(
-                                                firestoreApplication.toDutyApplicationEntity(applicationId)
-                                            )
-                                        }
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                Log.e("DutyRepo", "Failed to sync user application changes", e)
-                            }
-                        }
-                    }
-                }
-            awaitClose {
-                Log.d("Firestore Sync", "Stop user application listener")
-                applicationListenerRegistration.remove() }
-        }
+        syncedListener(
+            syncKey = "applications_user_$userId",
+            baseQuery =
+                firestoreDB.collection("applications").whereEqualTo("userID",
+                    userId),
+            onUpsert = { doc -> cacheApplicationDoc(doc) },
+            onDelete = { id ->
+                applicationDao.deleteApplicationById(id) }
+        )
 
 
     override fun observeApplicationsForDuty(dutyId: String): Flow<List<DutyApplication>> {
@@ -342,49 +386,127 @@ class DutyRepositoryImpl @Inject constructor(
             entities.map { it.toDutyApplication() }
         }
     }
-
     override fun listenToApplications(): Flow<Unit> =
-        callbackFlow {
-            Log.d("Firestore Sync", "Start all applications listener")
-            val applicationListenerRegistration = firestoreDB.collection("applications")
-                .addSnapshotListener { snapshots, exception ->
-                    if (exception != null) {
-                        Log.e("APP_DEBUG", "Applications listener failed", exception)
-                        close(exception)
-                        return@addSnapshotListener
+        syncedListener(
+            syncKey = "applications_all",
+            baseQuery = firestoreDB.collection("applications"),
+            onUpsert = { doc -> cacheApplicationDoc(doc) },
+            onDelete = { id ->
+                applicationDao.deleteApplicationById(id) }
+        )
+
+
+    /**
+     * syncedListener: shared Firestore → Room sync used by all listeners
+     * (duties, all applications, one user's applications).
+     *
+     * GOAL
+     * Don't download everything on every app launch. Download everything once,
+     * then only what changed since the last sync.
+     *
+     * PARAMETERS
+     * - syncKey   : name of this listener's row in the sync_state table,
+     *               e.g. "applications_all". Each listener keeps its own last sync time.
+     * - baseQuery : the normal Firestore query for this listener (which collection, which filters).
+     * - onUpsert  : what to do with a new or changed document (save it to Room).
+     * - onDelete  : what to do with a deleted document (remove it from Room).
+     *
+     * STEP 1: Decide what to ask Firestore for
+     * Read the saved time for syncKey from Room.
+     * - No saved time → first sync → use baseQuery as is (full fetch).
+     * - Saved time    → add "lastUpdated >= saved time" → only changed documents.
+     *
+     * STEP 2: Listen and update Room
+     * For every changed document in the snapshot:
+     * - REMOVED (hard-deleted from the console) or deleted == true (soft delete) → onDelete
+     * - Anything else (new or edited)                                         → onUpsert
+     * The deleted field must be checked because a soft delete arrives as
+     * MODIFIED (or ADDED), not REMOVED.
+     *
+     * STEP 3: Save the new sync time
+     * Only when the snapshot came from the SERVER (not the phone's Firestore cache),
+     * because cached data may be out of date.
+     * - Take the biggest lastUpdated among the documents, skipping this phone's
+     *   unconfirmed writes (hasPendingWrites).
+     * - Save it only if it's newer than the saved time; the time only moves forward.
+     * Next launch, STEP 1 uses this time.
+     *
+     * STEP 4: Clean up
+     * When the Flow is cancelled (logout, ViewModel cleared), awaitClose removes the
+     * Firestore listener.
+     *
+     * REQUIREMENTS FOR THIS TO WORK
+     * - Every write to duties/applications must set lastUpdated = server timestamp.
+     *   Otherwise other phones never see that change.
+     * - Deletes must be soft deletes (deleted = true + lastUpdated), not real deletes.
+     */
+    private fun syncedListener(syncKey: String,
+                               baseQuery: Query, //firestore Query
+                               onUpsert: suspend (DocumentSnapshot) -> Unit,
+                               onDelete: suspend (String) -> Unit
+                               //how to decide type of this upsert & del params
+    ): Flow<Unit> = callbackFlow{
+        val lastSync = syncStateDao.getLastSync(syncKey = syncKey)
+
+        val query = if(lastSync == null){
+            Log.d("Firestore Sync", "$syncKey: first sync, full fetch")
+            baseQuery
+        }
+        else {
+            Log.d("Firestore Sync", "$syncKey: only changes since$lastSync")
+            baseQuery.whereGreaterThanOrEqualTo("lastUpdated",
+                Timestamp(Date(lastSync)))
+        }
+        val registration = query.addSnapshotListener(MetadataChanges.INCLUDE) { snapshots, exception ->
+            if (exception != null){
+                close(exception)
+                return@addSnapshotListener
+            }
+            if (snapshots == null) return@addSnapshotListener
+
+
+            launch(Dispatchers.IO) {
+                try {
+                    snapshots.documentChanges.forEach { change ->
+                        val doc = change.document
+                        val isGone = change.type == DocumentChange.Type.REMOVED
+                                || doc.getBoolean("deleted") == true
+
+                        if (isGone) onDelete(doc.id) else onUpsert(doc)
                     }
-                    snapshots?.let { snapshot ->
-                        launch(Dispatchers.IO) {
-                            try {
-                                snapshot.documentChanges.forEach { change ->
-                                    val application = change.document
-                                        .toObject(FirestoreDutyApplication::class.java)
-                                    //val applicationId = "${application.dutyId}_${application.userID.replace(" ", "_")}"
-                                    val applicationId = change.document.id
+                    Log.d("Firestore Sync", "$syncKey:${snapshots.documentChanges.size} changes, " +
+                            "fromCache=${snapshots.metadata.isFromCache}")
 
-                                    when (change.type) {
-                                        DocumentChange.Type.REMOVED -> {
-                                            applicationDao.deleteApplicationById(applicationId)
-                                        }
-
-                                        DocumentChange.Type.ADDED,
-                                        DocumentChange.Type.MODIFIED -> {
-                                            applicationDao.cacheApplications(
-                                                application.toDutyApplicationEntity(applicationId)
-                                            )
-                                        }
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                Log.e("DutyRepo", "Failed to sync application changes", e)
+                    if (!snapshots.metadata.isFromCache){
+                        val newest = snapshots.documents.filter {
+                            !it.metadata.hasPendingWrites()
+                        }.mapNotNull {
+                            it.getTimestamp("lastUpdated")?.toDate()?.time }
+                            .maxOrNull() // takes the max value from the list
+                        if (newest != null){
+                            val saved = syncStateDao.getLastSync(syncKey)
+                            if (saved == null || newest > saved){
+                                syncStateDao.save(SyncStateEntity(syncKey = syncKey,
+                                    lastSyncMillis = newest))
                             }
                         }
                     }
+                }catch (e: Exception){
+                    Log.e("DutyRepo", "$syncKey: failed to sync changes", e)
                 }
-            awaitClose {
-                Log.d("Firestore Sync", "Stop all applications listener")
-                applicationListenerRegistration.remove() }
+            }
         }
+        awaitClose {
+            Log.d("Firestore Sync", "$syncKey: stop listener")
+            registration.remove()
+        }
+    }
+
+    private suspend fun cacheApplicationDoc(doc: DocumentSnapshot){
+        doc.toObject(FirestoreDutyApplication::class.java)?.let { application ->
+            applicationDao.cacheApplications(application.toDutyApplicationEntity(doc.id))
+        }
+    }
 
     private suspend fun revertLocalApplication(
         application: DutyApplication,
@@ -408,6 +530,10 @@ class DutyRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             Log.e("RepoDebug", "Failed to revert local application: ${e.message}")
         }
+    }
+
+    companion object {
+        private const val KEY_DUTY_HISTORY = "duties_history"
     }
 
 }
