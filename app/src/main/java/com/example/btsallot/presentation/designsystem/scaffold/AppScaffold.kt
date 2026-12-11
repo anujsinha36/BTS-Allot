@@ -13,11 +13,12 @@ fun AppScaffold(
     onOptionsClick: (() -> Unit)? = null,
     currentScreen: BottomNavItem? = null,
     onNavigate: ((BottomNavItem) -> Unit)? = null,
+    bottomNavItems: List<BottomNavItem> = btsNavItems,
     snackBarHostState: SnackbarHostState? = null,
     content: @Composable (PaddingValues) -> Unit
 ){
     Scaffold(
-        topBar = {BTSTopBar(
+        topBar = {TopBar(
             title = title,
             onBackClick = onBackClick,
             onOptionsClick = onOptionsClick
@@ -26,7 +27,8 @@ fun AppScaffold(
             if (currentScreen!= null && onNavigate != null) {
                 BTSBottomBar(
                     currentScreen = currentScreen,
-                    onNavigate = onNavigate
+                    onNavigate = onNavigate,
+                    items = bottomNavItems
                 )
             }
 

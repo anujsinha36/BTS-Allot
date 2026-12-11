@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
 import com.example.btsallot.presentation.designsystem.states.ErrorState
 import com.example.btsallot.presentation.designsystem.states.LoadingState
 import com.example.btsallot.presentation.viewmodels.DashboardViewModel
@@ -12,6 +13,7 @@ import com.example.btsallot.presentation.viewmodels.DashboardViewModel
 fun DashboardScreenContainer(
     viewModel: DashboardViewModel = hiltViewModel(),
     onViewAllClick: () -> Unit = {},
+    onNavigation: ((BottomNavItem) -> Unit)?,
     onDutyClick: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -33,7 +35,8 @@ fun DashboardScreenContainer(
                 uiState = uiState,
                 onMonthSelected = viewModel::onMonthSelected,
                 onViewAllClick = onViewAllClick,
-                onDutyClick = onDutyClick
+                onDutyClick = onDutyClick,
+                onNavigation = onNavigation
             )
         }
     }

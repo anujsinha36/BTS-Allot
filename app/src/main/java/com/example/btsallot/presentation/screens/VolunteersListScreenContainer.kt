@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
 import com.example.btsallot.presentation.designsystem.states.ErrorState
 import com.example.btsallot.presentation.designsystem.states.LoadingState
 import com.example.btsallot.presentation.viewmodels.VolunteersViewModel
@@ -11,7 +12,8 @@ import com.example.btsallot.presentation.viewmodels.VolunteersViewModel
 @Composable
 fun VolunteersListScreenContainer(
     viewModel: VolunteersViewModel = hiltViewModel(),
-    onVolunteerClick: (String) -> Unit = {}
+    onVolunteerClick: (String) -> Unit = {},
+    onNavigation: ((BottomNavItem) -> Unit)?,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -33,7 +35,8 @@ fun VolunteersListScreenContainer(
                 onSearchQueryChanged = viewModel::onSearchQueryChanged,
                 onFilterSelected = viewModel::onFilterSelected,
                 onMonthSelected = viewModel::onMonthSelected,
-                onVolunteerClick = onVolunteerClick
+                onVolunteerClick = onVolunteerClick,
+                onNavigation = onNavigation
             )
         }
     }

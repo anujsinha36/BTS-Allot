@@ -47,6 +47,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.btsallot.domain.model.User
 import com.example.btsallot.presentation.designsystem.scaffold.AppScaffold
+import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
+import com.example.btsallot.presentation.designsystem.scaffold.adminNavItems
 import com.example.btsallot.presentation.theme.BTSAllotTheme
 import com.example.btsallot.presentation.theme.BackgroundLight
 import com.example.btsallot.presentation.theme.Blue600
@@ -69,11 +71,16 @@ fun VolunteersListScreen(
     onSearchQueryChanged: (String) -> Unit = {},
     onFilterSelected: (VolunteerFilter) -> Unit = {},
     onMonthSelected: (YearMonth) -> Unit = {},
-    onVolunteerClick: (String) -> Unit = {}
+    onVolunteerClick: (String) -> Unit = {},
+    onNavigation: ((BottomNavItem) -> Unit)?,
 ) {
     var monthMenuExpanded by remember { mutableStateOf(false) }
 
-    AppScaffold() { paddingValues ->
+    AppScaffold(
+        currentScreen = BottomNavItem.BTSList,
+        onNavigate = onNavigation,
+        bottomNavItems = adminNavItems
+    ) { paddingValues ->
     Column(
         modifier = Modifier
             .fillMaxSize().padding(paddingValues)
@@ -432,7 +439,9 @@ fun VolunteersListScreenPreview() {
                         dutyCount = 1
                     )
                 )
-            )
+            ),
+
+            onNavigation = {}
         )
     }
 }

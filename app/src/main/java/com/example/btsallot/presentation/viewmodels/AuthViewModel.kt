@@ -54,8 +54,10 @@ class AuthViewModel @Inject constructor(
             _authState.value = AuthState.Loading
             repository.getCurrentUserDetails().onSuccess { currentUser->
                 _authState.value = AuthState.Success(currentUser)
-            }.onFailure {
-                _authState.value = AuthState.Error("Session Expired")
+            }.onFailure {error->
+                _authState.value =
+                if (error.message == "No user logged in") AuthState.Idle
+                else AuthState.Error("Session Expired")
                 //check for more error messages and ways to identify
             }
         }

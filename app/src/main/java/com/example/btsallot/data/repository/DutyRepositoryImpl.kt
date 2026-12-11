@@ -51,6 +51,7 @@ class DutyRepositoryImpl @Inject constructor(
     private val syncStateDao: SyncStateDao
 ) : DutyRepository {
 
+
     //Duties
     override suspend fun createDuty(duty: Duty): Result<Unit> {
         return try {

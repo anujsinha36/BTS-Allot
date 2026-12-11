@@ -50,6 +50,8 @@ import com.example.btsallot.domain.utils.toDayOfMonth
 import com.example.btsallot.domain.utils.toDayOfWeek
 import com.example.btsallot.domain.utils.toMonth
 import com.example.btsallot.presentation.designsystem.scaffold.AppScaffold
+import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
+import com.example.btsallot.presentation.designsystem.scaffold.adminNavItems
 import com.example.btsallot.presentation.theme.BTSAllotTheme
 import com.example.btsallot.presentation.theme.BackgroundLight
 import com.example.btsallot.presentation.theme.Blue600
@@ -71,11 +73,16 @@ fun DashboardScreen(
     uiState: DashboardUiState,
     onMonthSelected: (YearMonth) -> Unit = {},
     onViewAllClick: () -> Unit = {},
-    onDutyClick: (String) -> Unit = {}
+    onDutyClick: (String) -> Unit = {},
+    onNavigation: ((BottomNavItem) -> Unit)?
 ) {
     var monthMenuExpanded by remember { mutableStateOf(false) }
 
-    AppScaffold() { paddingValues ->
+    AppScaffold(
+        currentScreen = BottomNavItem.Dashboard,
+        onNavigate = onNavigation,
+        bottomNavItems = adminNavItems
+    ) { paddingValues ->
 
     Column(
         modifier = Modifier
@@ -474,7 +481,9 @@ fun DashboardScreenPreview() {
                         notes = null
                     )
                 )
-            )
+            ),
+
+            onNavigation = {}
         )
     }
 }

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.example.btsallot.domain.model.User
 import com.example.btsallot.presentation.designsystem.scaffold.AppScaffold
 import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
+import com.example.btsallot.presentation.designsystem.scaffold.btsNavItems
 import com.example.btsallot.presentation.theme.BTSAllotTheme
 import com.example.btsallot.presentation.theme.BlueIconBackground
 import com.example.btsallot.presentation.theme.BlueLight
@@ -51,6 +52,7 @@ fun ProfileScreen(
     profile: User,
     onLogout: () -> Unit,
     onNavigation: ((BottomNavItem) -> Unit)?,
+    bottomNavItems: List<BottomNavItem> = btsNavItems,
     modifier: Modifier = Modifier
 ) {
     val dimens = MaterialTheme.dimensions
@@ -58,7 +60,8 @@ fun ProfileScreen(
     AppScaffold(
         title = "Profile",
         currentScreen = BottomNavItem.Profile,
-        onNavigate = onNavigation
+        onNavigate = onNavigation,
+        bottomNavItems = bottomNavItems
     ) {paddingValues ->
         Column(
             modifier = modifier

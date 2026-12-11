@@ -32,6 +32,8 @@ import com.example.btsallot.presentation.designsystem.calendar.DaysOfWeekTitle
 import com.example.btsallot.presentation.designsystem.calendar.DutyListCard
 import com.example.btsallot.presentation.designsystem.calendar.LegendRow
 import com.example.btsallot.presentation.designsystem.scaffold.AppScaffold
+import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
+import com.example.btsallot.presentation.designsystem.scaffold.adminNavItems
 import com.example.btsallot.presentation.theme.BTSAllotTheme
 import com.example.btsallot.presentation.theme.Blue600
 import com.example.btsallot.presentation.theme.StatusApplied
@@ -57,9 +59,7 @@ fun AdminCalenderScreen(
     duties: List<Duty>,
     onDateClicked: (LocalDate) -> Unit = {},
     onCreateTemplate: ()-> Unit = {},
-    onBtsScreen: () -> Unit = {},
-    onDashboard: () -> Unit = {},
-    onBtsList: () -> Unit = {},
+    onNavigation: ((BottomNavItem) -> Unit)?,
     onDutyClick: (String) -> Unit = {},
     onEditDuty: (Duty) -> Unit = {},
     onDeleteDuty: (Duty) -> Unit = {}
@@ -94,7 +94,11 @@ fun AdminCalenderScreen(
         selectedDate.value = null
     }
 
-    AppScaffold() { paddingValues ->
+    AppScaffold(
+        currentScreen = BottomNavItem.Calendar,
+        onNavigate = onNavigation,
+        bottomNavItems = adminNavItems
+    ) { paddingValues ->
     Column(
         modifier = Modifier
             .fillMaxSize().padding(paddingValues)
@@ -222,23 +226,7 @@ fun AdminCalenderScreen(
         )
 
         Spacer(modifier = Modifier.height(MaterialTheme.dimensions.small))
-        PrimaryButton(
-            onClick = { onBtsScreen() },
-            text = "BTS Screen",
-            enabled = true
-        )
-        Spacer(modifier = Modifier.padding(vertical = 10.dp))
-        PrimaryButton(
-            onClick = { onDashboard() },
-            text = "Dashboard",
-            enabled = true
-        )
-        Spacer(modifier = Modifier.padding(vertical = 10.dp))
-        PrimaryButton(
-            onClick = { onBtsList() },
-            text = "BTS List",
-            enabled = true
-        )
+
         //sync button
 //        PrimaryButton(onClick = {onSync()},
 //            text = "Sync",
@@ -263,7 +251,8 @@ fun PreviewAdminCalenderScreen(){
             notes = null
         )
         AdminCalenderScreen(
-            duties = listOf(duty12)
+            duties = listOf(duty12),
+            onNavigation = {}
         )
     }
 }

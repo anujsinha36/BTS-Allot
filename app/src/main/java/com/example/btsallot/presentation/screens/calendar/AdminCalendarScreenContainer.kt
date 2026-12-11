@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.btsallot.domain.model.Duty
+import com.example.btsallot.presentation.designsystem.scaffold.BottomNavItem
 import com.example.btsallot.presentation.designsystem.states.ErrorState
 import com.example.btsallot.presentation.viewmodels.DutyViewModel
 import java.time.LocalDate
@@ -14,10 +15,8 @@ import java.time.LocalDate
 fun AdminCalendarScreenContainer(
     onDateClicked: (LocalDate) -> Unit = {},
     onCreateTemplate: () -> Unit = {},
-    onBtsScreen: () -> Unit = {},
+    onNavigation: ((BottomNavItem) -> Unit)?,
     onDutyClick: (String) -> Unit = {},
-    onDashboardScreen: () -> Unit = {},
-    onBtsList: () -> Unit = {}
 ) {
     val dutyViewModel: DutyViewModel = hiltViewModel()
     val uiState by dutyViewModel.uiState.collectAsStateWithLifecycle()
@@ -42,10 +41,8 @@ fun AdminCalendarScreenContainer(
                 duties = uiState.duties,
                 onDateClicked = onDateClicked,
                 onCreateTemplate = onCreateTemplate,
-                onBtsScreen = onBtsScreen,
                 onDutyClick = onDutyClick,
-                onDashboard = onDashboardScreen,
-                onBtsList = onBtsList,
+                onNavigation = onNavigation,
                 onDeleteDuty = {duty ->
                     dutyViewModel.deleteDutyById(duty.id)
                 }
